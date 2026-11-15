@@ -52,6 +52,11 @@ table.tb{width:100%;border-collapse:collapse;min-width:1020px;font-size:14px}
 .dg a{color:var(--blue);font-size:13px;font-weight:700}
 .del{background:none;color:var(--mut);padding:4px 8px;font-size:16px}.del:hover{color:var(--bad);background:var(--badbg)}
 .lb{display:grid;gap:8px}
+.lbs{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px}.lbs h3{margin:0 0 10px;font-size:14px;color:var(--mut)}
+.cm{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}.cm>label{font-size:12px;font-weight:800;color:var(--mut);display:block;margin-bottom:8px}
+.ci{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:8px}.ch{display:flex;gap:8px;align-items:center}.ch small{color:var(--mut);flex:1}.ch .del{padding:0 6px}
+.cbd{white-space:pre-wrap;margin-top:2px}.cmf{display:flex;gap:8px;align-items:flex-end}.cmf textarea{flex:1}
+.bd{font-size:11px;font-weight:700;color:var(--ind);background:var(--waitbg);border-radius:99px;padding:2px 8px;margin-left:6px;white-space:nowrap}
 .lr{display:grid;grid-template-columns:36px 150px 1fr auto;gap:10px;align-items:center}
 .lr .rk{font-size:20px;text-align:center}.lr .bn{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bg{height:14px;background:var(--soft);border-radius:99px;overflow:hidden}.bg i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--ind));border-radius:99px}
@@ -79,7 +84,7 @@ const fmt=t=>t?new Date(t).toLocaleString("ka-GE",{day:"numeric",month:"short",h
 // fetch-ის გარსი: Headers ობიექტს უბრალო ობიექტად აქცევს (ზოგ ბრაუზერში/გარემოში postMessage-ით იჭედება)
 const safeFetch=(u,o)=>{o=o||{};if(o.headers&&typeof o.headers.entries==="function"&&!Array.isArray(o.headers)){const p={};o.headers.forEach((v,k)=>{p[k]=v});o={...o,headers:p}}return fetch(u,o)};
 const sb=CFG.url.startsWith("http")?supabase.createClient(CFG.url,CFG.key,{global:{fetch:safeFetch}}):null;
-let user=null,me="",vendors=[],filter="all",tab={},open={},q="",sort="new",pending=false,subbed=false;
+let user=null,me="",vendors=[],comments=[],drafts={},filter="all",tab={},open={},q="",sort="new",pending=false,subbed=false;
 
 function setup(){root.innerHTML=`<div class="panel center"><h2>საჭიროა Supabase-ის მიერთება</h2><p>ფაილის დასაწყისში ჩასვი <code>CFG.url</code> და <code>CFG.key</code>, ბაზაში გაუშვი <code>setup.sql</code> და დეპლოი გააკეთე. დეტალები README-შია.</p></div>`}
 function login(msg){$("#me").innerHTML="";root.innerHTML=`<div class="panel center"><h2>შესვლა გუნდისთვის</h2><div class="grid" style="grid-template-columns:1fr"><input id="lName" placeholder="შენი სახელი (ეს ჩაიწერება ვენდორებზე)"><input id="lMail" type="email" placeholder="ელფოსტა"></div><div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="pri" id="lBtn">გამომიგზავნე შესვლის ლინკი</button><span class="msg" id="lMsg">${msg||""}</span></div></div>`;
@@ -103,18 +108,19 @@ function start(){
   $("#me").innerHTML=`<span>შესულია: <b>${esc(me)}</b></span><button class="ghost" id="out" style="padding:6px 10px">${CFG.open?"სახელის შეცვლა":"გასვლა"}</button>`;
   $("#out").onclick=()=>{if(CFG.open){localStorage.removeItem("vt_name");location.reload()}else sb.auth.signOut()};
   root.innerHTML=`<div class="stats" id="stats"></div>
-<div class="panel"><h2>🏆 რეიტინგი — ვინ მეტ ვენდორს ამატებს</h2><div class="lb" id="board"></div></div>
+<div class="panel"><h2>🏆 რეიტინგი</h2><div class="lb" id="board"></div></div>
 <div class="panel"><h2>+ ახალი ვენდორი</h2><div class="grid"><input id="fName" placeholder="სახელი / კომპანია *"><input id="fMail" type="email" placeholder="ელფოსტა"><input id="fPhone" type="tel" placeholder="ტელეფონი"></div><div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="pri" id="addBtn">დამატება</button><span class="msg" id="addMsg"></span></div></div>
 <div class="bar"><input id="q" placeholder="ძებნა სახელით, მეილით, ნომრით, ნოუთით..."><select id="sort"><option value="new">ახალი ჯერ</option><option value="old">ძველი ჯერ</option><option value="az">A–Z</option></select></div>
 <div class="chips" id="chips"></div><div class="tw" id="list"><div class="empty">იტვირთება...</div></div>`;
   $("#addBtn").onclick=add;$("#q").oninput=e=>{q=e.target.value;render()};$("#sort").onchange=e=>{sort=e.target.value;render()};
   $("#chips").onclick=e=>{if(e.target.dataset.f){filter=e.target.dataset.f;render()}};
-  const L=$("#list");L.onclick=onClick;L.onchange=onChange;L.addEventListener("focusout",()=>{if(pending)setTimeout(()=>{pending=false;load()},200)});
+  const L=$("#list");L.onclick=onClick;L.onchange=onChange;L.oninput=e=>{if(e.target.dataset.c){drafts[e.target.closest("tr").dataset.id]=e.target.value}};L.addEventListener("focusout",()=>{if(pending)setTimeout(()=>{pending=false;load()},200)});
   load();
-  if(!subbed){subbed=true;sb.channel("vendors").on("postgres_changes",{event:"*",schema:"public",table:"vendors"},()=>{const a=document.activeElement;if(a&&a.matches&&a.matches("textarea,#list input")){pending=true}else load()}).subscribe()}
+  if(!subbed){subbed=true;const hd=()=>{const a=document.activeElement;if(a&&a.matches&&a.matches("textarea,#list input")){pending=true}else load()};sb.channel("vendors").on("postgres_changes",{event:"*",schema:"public",table:"vendors"},hd).on("postgres_changes",{event:"*",schema:"public",table:"vendor_comments"},hd).subscribe()}
 }
-async function load(){const {data,error}=await sb.from("vendors").select("*").order("created_at",{ascending:false});
-  if(error){$("#list").innerHTML=`<div class="empty">ბაზის შეცდომა: ${esc(error.message)}</div>`;return}vendors=data||[];render()}
+async function load(){const [a,b]=await Promise.all([sb.from("vendors").select("*").order("created_at",{ascending:false}),sb.from("vendor_comments").select("*").order("created_at",{ascending:true})]);
+  if(a.error){$("#list").innerHTML=`<div class="empty">ბაზის შეცდომა: ${esc(a.error.message)}</div>`;return}
+  vendors=a.data||[];comments=b.error?[]:(b.data||[]);render()}
 
 function render(){
   const c={all:vendors.length,new:0,waiting:0,positive:0,negative:0};vendors.forEach(v=>c[v.status]++);
@@ -124,18 +130,26 @@ function render(){
   const s=q.trim().toLowerCase(),sd=s.replace(/\D/g,"");
   let rows=vendors.filter(v=>(filter==="all"||v.status===filter)&&(!s||[v.name,v.email,v.phone,v.reply,v.call_note,v.meet_note,v.added_by].join(" ").toLowerCase().includes(s)||(sd&&v.phone_n.includes(sd))));
   rows.sort((a,b)=>sort==="az"?a.name.localeCompare(b.name):sort==="old"?a.created_at.localeCompare(b.created_at):b.created_at.localeCompare(a.created_at));
-  const by={};vendors.forEach(v=>{const k=(v.added_by||"?").trim().toLowerCase();(by[k]=by[k]||{n:v.added_by,v:0,m:0,c:0}).v++});
-  vendors.forEach(v=>{const km=(v.mail_by||"").trim().toLowerCase(),kc=(v.call_by||"").trim().toLowerCase();if(km&&by[km])by[km].m++;if(kc&&by[kc])by[kc].c++});
-  const lb=Object.values(by).sort((a,b)=>b.v-a.v),mx=lb.length?lb[0].v:1,med=["🥇","🥈","🥉"];
-  $("#board").innerHTML=lb.length?lb.map((p,i)=>`<div class="lr"><div class="rk">${med[i]||i+1}</div><div class="bn">${esc(p.n)}</div><div class="bg"><i style="width:${Math.max(4,p.v/mx*100)}%"></i></div><div class="cn">${p.v}<small>✉ ${p.m} · ☎ ${p.c}</small></div></div>`).join(""):'<div class="sub">ჯერ ვენდორი არ დამატებულა — იყავი პირველი!</div>';
+  const by={};const P=n=>{const k=(n||"").trim().toLowerCase();if(!k)return null;return by[k]=by[k]||{n:n.trim(),v:0,i:0,m:0,c:0}};
+  vendors.forEach(v=>{const a=P(v.added_by);if(a)a.v++;if(v.status==="positive"){const w=P(v.status_by||v.added_by);if(w)w.i++}const m=P(v.mail_by);if(m)m.m++;const c=P(v.call_by);if(c)c.c++});
+  const med=["🥇","🥈","🥉"],ppl=Object.values(by);
+  const board=(key,sub)=>{const L=ppl.filter(p=>p[key]>0).sort((a,b)=>b[key]-a[key]),mx=L.length?L[0][key]:1;
+    return L.length?L.map((p,i)=>`<div class="lr"><div class="rk">${med[i]||i+1}</div><div class="bn">${esc(p.n)}</div><div class="bg"><i style="width:${Math.max(4,p[key]/mx*100)}%"></i></div><div class="cn">${p[key]}${sub?`<small>${sub(p)}</small>`:""}</div></div>`).join(""):'<div class="sub">ჯერ არავის</div>'};
+  $("#board").innerHTML=`<div class="lbs"><div><h3>📥 ვინ რამდენი ვენდორი ჩაყარა</h3><div class="lb">${board("v",p=>`✉ ${p.m} · ☎ ${p.c}`)}</div></div><div><h3>⭐ ვინ რამდენი დააინტერესა</h3><div class="lb">${board("i")}</div></div></div>`;
   $("#list").innerHTML=rows.length?`<table class="tb"><thead><tr><th>#</th><th>ვენდორი</th><th>კონტაქტი</th><th>სტატუსი</th><th>მეილი</th><th>ზარი</th><th>შეხვედრა</th><th>დაამატა</th><th></th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table>`:`<div class="empty">${vendors.length?"ვერაფერი მოიძებნა":"ჯერ ვენდორი არ გვყავს — დაამატე პირველი"}</div>`;
 }
-let rowN=0;
+function cm(v){const cs=comments.filter(c=>c.vendor_id===v.id);
+  return `<div class="cm"><label>💬 კომენტარები${cs.length?` (${cs.length})`:""}</label>${cs.map(c=>`<div class="ci"><div class="ch"><b>${esc(c.author)}</b><small>${fmt(c.created_at)}</small><button class="del" data-a="cdel" data-cid="${c.id}" title="წაშლა">×</button></div><div class="cbd">${esc(c.body)}</div></div>`).join("")}<div class="cmf"><textarea rows="2" data-c="1" placeholder="დაწერე კომენტარი: შეხვედრის შედეგი, შემდეგი ნაბიჯი...">${esc(drafts[v.id]||"")}</textarea><button class="pri" data-a="cadd">დამატება</button></div></div>`}
+async function addComment(id,b){const t=b.closest("tr").querySelector("[data-c]"),body=t.value.trim();if(!body)return;
+  const {error}=await sb.from("vendor_comments").insert({vendor_id:id,author:me,body});
+  if(error){alert("ვერ დაემატა: "+error.message);return}drafts[id]="";load()}
+async function delComment(cid){if(!confirm("წავშალო კომენტარი?"))return;const {error}=await sb.from("vendor_comments").delete().eq("id",cid);if(error)alert(error.message);else load()}
+
 function row(v,i){
   const o=open[v.id];
   const cell=(on,a,by,at,lab)=>`<button class="cb ${on?"on":""}" data-a="${a}">${on?`✓ ${esc(by)}<small>${fmt(at)}</small>`:lab}</button>`;
   const meet=`<button class="cb ${v.meet_planned?"on":""}" data-a="plan">${v.meet_planned?`🎥 დაგეგმილია<small>${esc(v.meet_by||"")}</small>`:"დაგეგმვა"}</button>`+(v.meet_planned?`<button class="cb sm ${v.meet_held?"on":""}" data-a="held">${v.meet_held?`✓ ჩატარდა<small>${esc(v.meet_held_by||"")} · ${fmt(v.meet_held_at)}</small>`:"ჩატარდა?"}</button>`:"");
-  const main=`<tr class="r ${v.status}" data-id="${v.id}"><td>${i+1}</td><td class="nmc" data-a="open"><span class="arr ${o?"o":""}">▸</span>${esc(v.name)}</td>
+  const main=`<tr class="r ${v.status}" data-id="${v.id}"><td>${i+1}</td><td class="nmc" data-a="open"><span class="arr ${o?"o":""}">▸</span>${esc(v.name)}${(()=>{const n=comments.filter(c=>c.vendor_id===v.id).length;return n?`<span class="bd">💬 ${n}</span>`:""})()}</td>
 <td class="ct">${v.email?`<a href="mailto:${esc(v.email)}">${esc(v.email)}</a>`:""}${v.email&&v.phone?"<br>":""}${v.phone?`<a href="tel:${esc(v.phone)}">${esc(v.phone)}</a>`:""}</td>
 <td><select class="st ${v.status}" data-f="status">${Object.entries(ST).map(([k,l])=>`<option value="${k}" ${k===v.status?"selected":""}>${l}</option>`).join("")}</select></td>
 <td>${cell(v.mail_sent,"mail",v.mail_by,v.mail_at,"გაგზავნილია?")}</td><td>${cell(v.called,"call",v.call_by,v.call_at,"დავურეკეთ?")}</td><td>${meet}</td>
@@ -144,7 +158,7 @@ function row(v,i){
 <div><label>✉ მეილზე რა გვიპასუხა?</label><textarea rows="3" data-f="reply" placeholder="ნოუთი...">${esc(v.reply)}</textarea></div>
 <div><label>☎ ზარზე რა გვიპასუხა?</label><textarea rows="3" data-f="call_note" placeholder="ნოუთი...">${esc(v.call_note)}</textarea></div>
 <div><label>🎥 Google Meet ლინკი და შეხვედრაზე რა მოხდა</label><input type="url" data-f="meet_link" placeholder="https://meet.google.com/..." value="${esc(v.meet_link)}">${v.meet_link?`<a href="${esc(v.meet_link)}" target="_blank" rel="noopener">გახსნა ↗</a>`:""}<textarea rows="2" data-f="meet_note" placeholder="ნოუთი..." style="margin-top:8px">${esc(v.meet_note)}</textarea></div>
-</div></td></tr>`:"";
+</div>${cm(v)}</td></tr>`:"";
   return main+det}
 
 async function patch(id,o){const v=vendors.find(x=>x.id===id);Object.assign(v,o);render();
@@ -155,8 +169,8 @@ function onClick(e){const b=e.target.closest("[data-a]");if(!b)return;const id=b
   else if(a==="call")patch(id,v.called?{called:false,call_by:null,call_at:null}:{called:true,call_by:me,call_at:now});
   else if(a==="plan")patch(id,v.meet_planned?{meet_planned:false,meet_by:null,meet_link:"",meet_held:false,meet_held_by:null,meet_held_at:null}:{meet_planned:true,meet_by:me});
   else if(a==="held")patch(id,v.meet_held?{meet_held:false,meet_held_by:null,meet_held_at:null}:{meet_held:true,meet_held_by:me,meet_held_at:now});
-  else if(a==="del"&&confirm("დარწმუნებული ხარ, რომ წავშალო „"+v.name+"“?"))sb.from("vendors").delete().eq("id",id).then(({error})=>error?alert(error.message):load())}
-function onChange(e){const f=e.target.dataset.f;if(!f)return;const id=e.target.closest("tr").dataset.id;patch(id,{[f]:e.target.value.trim()})}
+  else if(a==="cadd")addComment(id,b);else if(a==="cdel")delComment(b.dataset.cid);else if(a==="del"&&confirm("დარწმუნებული ხარ, რომ წავშალო „"+v.name+"“?"))sb.from("vendors").delete().eq("id",id).then(({error})=>error?alert(error.message):load())}
+function onChange(e){const f=e.target.dataset.f;if(!f)return;const id=e.target.closest("tr").dataset.id;patch(id,f==="status"?{status:e.target.value,status_by:me}:{[f]:e.target.value.trim()})}
 
 async function add(){
   const name=$("#fName").value.trim(),email=$("#fMail").value.trim(),phone=$("#fPhone").value.trim(),m=$("#addMsg");
